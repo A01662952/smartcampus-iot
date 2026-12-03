@@ -1,0 +1,601 @@
+[
+    {
+        "type": "comment",
+        "name": "Smart Campus (ubicacion1): MQTT → Evaluar → Debug / SQL",
+        "info": "",
+        "x": 290,
+        "y": 40,
+        "id": "625a85d6347aa224",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "MSSQL",
+        "mssqlCN": "2484ea7e49afe94d",
+        "name": "Guardar en dbo.prj",
+        "outField": "payload",
+        "returnType": 0,
+        "throwErrors": 1,
+        "query": "INSERT INTO prj (timestamp, sensor, value)\nVALUES (GETDATE(), @sensor, @value);\n",
+        "modeOpt": "queryMode",
+        "modeOptType": "query",
+        "queryOpt": "payload",
+        "queryOptType": "editor",
+        "paramsOpt": "",
+        "paramsOptType": "editor",
+        "rows": "rows",
+        "rowsType": "msg",
+        "parseMustache": false,
+        "params": [
+            {
+                "output": false,
+                "name": "sensor",
+                "type": "VarChar",
+                "valueType": "msg",
+                "value": "topic",
+                "options": {
+                    "nullable": true,
+                    "primary": false,
+                    "identity": false,
+                    "readOnly": false
+                }
+            },
+            {
+                "output": false,
+                "name": "value",
+                "type": "Real",
+                "valueType": "msg",
+                "value": "valor",
+                "options": {
+                    "nullable": true,
+                    "primary": false,
+                    "identity": false,
+                    "readOnly": false
+                }
+            }
+        ],
+        "x": 700,
+        "y": 680,
+        "wires": [
+            []
+        ],
+        "id": "df7464884741d454",
+        "z": "6529bb527bf44d08"
+    },
+    {
+        "type": "link in",
+        "name": "a SQL",
+        "links": [
+            "f5874d1cedf6eb9b",
+            "415f900a532d7d63",
+            "5528c77f10799621",
+            "059f94838bdc3932",
+            "9a756b2f83069786",
+            "c603e385d9e61622",
+            "d405e98b1d0a306a"
+        ],
+        "x": 470,
+        "y": 710,
+        "wires": [
+            [
+                "df7464884741d454"
+            ]
+        ],
+        "id": "a44d592ffd738596",
+        "z": "6529bb527bf44d08"
+    },
+    {
+        "type": "comment",
+        "name": "Todas las funciones →",
+        "info": "",
+        "x": 280,
+        "y": 710,
+        "id": "512ec58dd7fd2c79",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "debug",
+        "name": "debug 1",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 720,
+        "y": 100,
+        "id": "b2a76d31170bf041",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "link out",
+        "name": "",
+        "mode": "link",
+        "links": [
+            "a44d592ffd738596"
+        ],
+        "x": 575,
+        "y": 130,
+        "id": "f5874d1cedf6eb9b",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "function",
+        "name": "Evaluar movimiento",
+        "func": "// Evaluar movimiento: valida el valor, asigna estado y lo prepara para SQL\nconst v = Number(msg.payload);\nif (!Number.isFinite(v)) {\n    node.warn(`Valor invalido en ${msg.topic}: ${msg.payload}`);\n    node.status({ fill: 'grey', shape: 'ring', text: 'valor invalido' });\n    return null;   // no se guarda\n}\nlet estado = 'NORMAL', mensaje = 'Sin movimiento';\nif (v === 1) { estado = 'MOVIMIENTO'; mensaje = 'Movimiento detectado'; }\n\nmsg.valor = v;   // número que usa MSSQL-PLUS (@value); msg.topic va a @sensor\nmsg.payload = { movimiento: v, unidad: 'bool', estado, mensaje };\nnode.status({ fill: estado === 'NORMAL' ? 'green' : 'red', shape: 'dot', text: `${(v ? 'SI' : 'NO')} · ${estado}` });\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 100,
+        "wires": [
+            [
+                "b2a76d31170bf041",
+                "f5874d1cedf6eb9b"
+            ]
+        ],
+        "id": "f39681a873650546",
+        "z": "6529bb527bf44d08"
+    },
+    {
+        "type": "mqtt in",
+        "name": "Movimiento",
+        "topic": "smartcampus/ubicacion1/unoq/pir",
+        "qos": "1",
+        "datatype": "auto-detect",
+        "broker": "cc210cd09781566c",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 100,
+        "wires": [
+            [
+                "f39681a873650546"
+            ]
+        ],
+        "id": "d252cdd0ea4e0b8f",
+        "z": "6529bb527bf44d08"
+    },
+    {
+        "type": "debug",
+        "name": "debug 2",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 720,
+        "y": 180,
+        "id": "c957645e7f1b106d",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "link out",
+        "name": "",
+        "mode": "link",
+        "links": [
+            "a44d592ffd738596"
+        ],
+        "x": 575,
+        "y": 210,
+        "id": "415f900a532d7d63",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "function",
+        "name": "Evaluar obstaculo",
+        "func": "// Evaluar obstaculo: valida el valor, asigna estado y lo prepara para SQL\nconst v = Number(msg.payload);\nif (!Number.isFinite(v)) {\n    node.warn(`Valor invalido en ${msg.topic}: ${msg.payload}`);\n    node.status({ fill: 'grey', shape: 'ring', text: 'valor invalido' });\n    return null;   // no se guarda\n}\nlet estado = 'NORMAL', mensaje = 'Sin obstaculo';\nif (v === 1) { estado = 'OBSTACULO'; mensaje = 'Obstaculo detectado'; }\n\nmsg.valor = v;   // número que usa MSSQL-PLUS (@value); msg.topic va a @sensor\nmsg.payload = { obstaculo: v, unidad: 'bool', estado, mensaje };\nnode.status({ fill: estado === 'NORMAL' ? 'green' : 'red', shape: 'dot', text: `${(v ? 'SI' : 'NO')} · ${estado}` });\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 180,
+        "wires": [
+            [
+                "c957645e7f1b106d",
+                "415f900a532d7d63"
+            ]
+        ],
+        "id": "a5835226552f085c",
+        "z": "6529bb527bf44d08"
+    },
+    {
+        "type": "mqtt in",
+        "name": "Obstaculo",
+        "topic": "smartcampus/ubicacion1/unoq/ir",
+        "qos": "1",
+        "datatype": "auto-detect",
+        "broker": "cc210cd09781566c",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 180,
+        "wires": [
+            [
+                "a5835226552f085c"
+            ]
+        ],
+        "id": "cd65e603f08379c7",
+        "z": "6529bb527bf44d08"
+    },
+    {
+        "type": "debug",
+        "name": "debug 3",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 720,
+        "y": 260,
+        "id": "9fd00f7b232ebe14",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "link out",
+        "name": "",
+        "mode": "link",
+        "links": [
+            "a44d592ffd738596"
+        ],
+        "x": 575,
+        "y": 290,
+        "id": "5528c77f10799621",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "function",
+        "name": "Evaluar distancia",
+        "func": "// Evaluar distancia: valida el valor, asigna estado y lo prepara para SQL\nconst v = Number(msg.payload);\nif (!Number.isFinite(v)) {\n    node.warn(`Valor invalido en ${msg.topic}: ${msg.payload}`);\n    node.status({ fill: 'grey', shape: 'ring', text: 'valor invalido' });\n    return null;   // no se guarda\n}\nlet estado = 'NORMAL', mensaje = 'Sin obstaculo cercano';\nif (v < 20) { estado = 'CERCANO'; mensaje = 'Objeto a menos de 20 cm'; }\n\nmsg.valor = v;   // número que usa MSSQL-PLUS (@value); msg.topic va a @sensor\nmsg.payload = { distancia: v, unidad: 'cm', estado, mensaje };\nnode.status({ fill: estado === 'NORMAL' ? 'green' : 'red', shape: 'dot', text: `${`${v} cm`} · ${estado}` });\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 260,
+        "wires": [
+            [
+                "9fd00f7b232ebe14",
+                "5528c77f10799621"
+            ]
+        ],
+        "id": "f99cd792697a2eb5",
+        "z": "6529bb527bf44d08"
+    },
+    {
+        "type": "mqtt in",
+        "name": "Distancia",
+        "topic": "smartcampus/ubicacion1/unoq/dist",
+        "qos": "1",
+        "datatype": "auto-detect",
+        "broker": "cc210cd09781566c",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 260,
+        "wires": [
+            [
+                "f99cd792697a2eb5"
+            ]
+        ],
+        "id": "25f984754bef42ce",
+        "z": "6529bb527bf44d08"
+    },
+    {
+        "type": "debug",
+        "name": "debug 4",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 720,
+        "y": 340,
+        "id": "7e84414beadddd1e",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "link out",
+        "name": "",
+        "mode": "link",
+        "links": [
+            "a44d592ffd738596"
+        ],
+        "x": 575,
+        "y": 370,
+        "id": "059f94838bdc3932",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "function",
+        "name": "Evaluar temperatura",
+        "func": "// Evaluar temperatura: valida el valor, asigna estado y lo prepara para SQL\nconst v = Number(msg.payload);\nif (!Number.isFinite(v)) {\n    node.warn(`Valor invalido en ${msg.topic}: ${msg.payload}`);\n    node.status({ fill: 'grey', shape: 'ring', text: 'valor invalido' });\n    return null;   // no se guarda\n}\nlet estado = 'NORMAL', mensaje = 'Temperatura dentro del umbral';\nif (v > 30) { estado = 'ALTA'; mensaje = 'Temperatura mayor a 30 C'; }\nelse if (v < 15) { estado = 'BAJA'; mensaje = 'Temperatura menor a 15 C'; }\n\nmsg.valor = v;   // número que usa MSSQL-PLUS (@value); msg.topic va a @sensor\nmsg.payload = { temperatura: v, unidad: 'C', estado, mensaje };\nnode.status({ fill: estado === 'NORMAL' ? 'green' : 'red', shape: 'dot', text: `${`${v} C`} · ${estado}` });\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 340,
+        "wires": [
+            [
+                "7e84414beadddd1e",
+                "059f94838bdc3932"
+            ]
+        ],
+        "id": "928fda283c3dbebc",
+        "z": "6529bb527bf44d08"
+    },
+    {
+        "type": "mqtt in",
+        "name": "Temperatura",
+        "topic": "smartcampus/ubicacion1/esp32/temp",
+        "qos": "1",
+        "datatype": "auto-detect",
+        "broker": "cc210cd09781566c",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 340,
+        "wires": [
+            [
+                "928fda283c3dbebc"
+            ]
+        ],
+        "id": "92e785a8b6a1e16c",
+        "z": "6529bb527bf44d08"
+    },
+    {
+        "type": "debug",
+        "name": "debug 5",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 720,
+        "y": 420,
+        "id": "444cc88018f81f4a",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "link out",
+        "name": "",
+        "mode": "link",
+        "links": [
+            "a44d592ffd738596"
+        ],
+        "x": 575,
+        "y": 450,
+        "id": "9a756b2f83069786",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "function",
+        "name": "Evaluar humedad",
+        "func": "// Evaluar humedad: valida el valor, asigna estado y lo prepara para SQL\nconst v = Number(msg.payload);\nif (!Number.isFinite(v)) {\n    node.warn(`Valor invalido en ${msg.topic}: ${msg.payload}`);\n    node.status({ fill: 'grey', shape: 'ring', text: 'valor invalido' });\n    return null;   // no se guarda\n}\nlet estado = 'NORMAL', mensaje = 'Humedad dentro del umbral';\nif (v > 70) { estado = 'ALTA'; mensaje = 'Humedad mayor a 70 %'; }\nelse if (v < 30) { estado = 'BAJA'; mensaje = 'Humedad menor a 30 %'; }\n\nmsg.valor = v;   // número que usa MSSQL-PLUS (@value); msg.topic va a @sensor\nmsg.payload = { humedad: v, unidad: '%', estado, mensaje };\nnode.status({ fill: estado === 'NORMAL' ? 'green' : 'red', shape: 'dot', text: `${`${v} %`} · ${estado}` });\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 420,
+        "wires": [
+            [
+                "444cc88018f81f4a",
+                "9a756b2f83069786"
+            ]
+        ],
+        "id": "ab630fa7c594aa64",
+        "z": "6529bb527bf44d08"
+    },
+    {
+        "type": "mqtt in",
+        "name": "Humedad",
+        "topic": "smartcampus/ubicacion1/esp32/hum",
+        "qos": "1",
+        "datatype": "auto-detect",
+        "broker": "cc210cd09781566c",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 420,
+        "wires": [
+            [
+                "ab630fa7c594aa64"
+            ]
+        ],
+        "id": "23b6f9906b581e13",
+        "z": "6529bb527bf44d08"
+    },
+    {
+        "type": "debug",
+        "name": "debug 6",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 720,
+        "y": 500,
+        "id": "23c3c85bb5781860",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "link out",
+        "name": "",
+        "mode": "link",
+        "links": [
+            "a44d592ffd738596"
+        ],
+        "x": 575,
+        "y": 530,
+        "id": "c603e385d9e61622",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "function",
+        "name": "Evaluar nivel de sonido",
+        "func": "// Evaluar nivel de sonido: valida el valor, asigna estado y lo prepara para SQL\nconst v = Number(msg.payload);\nif (!Number.isFinite(v)) {\n    node.warn(`Valor invalido en ${msg.topic}: ${msg.payload}`);\n    node.status({ fill: 'grey', shape: 'ring', text: 'valor invalido' });\n    return null;   // no se guarda\n}\nlet estado = 'NORMAL', mensaje = 'Nivel de sonido normal';\nif (v > 1500) { estado = 'RUIDO ALTO'; mensaje = 'Nivel de sonido elevado'; }\n\nmsg.valor = v;   // número que usa MSSQL-PLUS (@value); msg.topic va a @sensor\nmsg.payload = { nivel_sonido: v, unidad: 'adc', estado, mensaje };\nnode.status({ fill: estado === 'NORMAL' ? 'green' : 'red', shape: 'dot', text: `${`${v} adc`} · ${estado}` });\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 500,
+        "wires": [
+            [
+                "23c3c85bb5781860",
+                "c603e385d9e61622"
+            ]
+        ],
+        "id": "7a9cf60c95e03b4b",
+        "z": "6529bb527bf44d08"
+    },
+    {
+        "type": "mqtt in",
+        "name": "Nivel de sonido",
+        "topic": "smartcampus/ubicacion1/esp32/sonido",
+        "qos": "1",
+        "datatype": "auto-detect",
+        "broker": "cc210cd09781566c",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 500,
+        "wires": [
+            [
+                "7a9cf60c95e03b4b"
+            ]
+        ],
+        "id": "f2e430ccdf49cced",
+        "z": "6529bb527bf44d08"
+    },
+    {
+        "type": "debug",
+        "name": "debug 7",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 720,
+        "y": 580,
+        "id": "db9147b0a9be5177",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "link out",
+        "name": "",
+        "mode": "link",
+        "links": [
+            "a44d592ffd738596"
+        ],
+        "x": 575,
+        "y": 610,
+        "id": "d405e98b1d0a306a",
+        "z": "6529bb527bf44d08",
+        "wires": []
+    },
+    {
+        "type": "function",
+        "name": "Evaluar sonido detectado",
+        "func": "// Evaluar sonido detectado: valida el valor, asigna estado y lo prepara para SQL\nconst v = Number(msg.payload);\nif (!Number.isFinite(v)) {\n    node.warn(`Valor invalido en ${msg.topic}: ${msg.payload}`);\n    node.status({ fill: 'grey', shape: 'ring', text: 'valor invalido' });\n    return null;   // no se guarda\n}\nlet estado = 'NORMAL', mensaje = 'Sin sonido';\nif (v === 1) { estado = 'SONIDO'; mensaje = 'Sonido detectado'; }\n\nmsg.valor = v;   // número que usa MSSQL-PLUS (@value); msg.topic va a @sensor\nmsg.payload = { sonido_detectado: v, unidad: 'bool', estado, mensaje };\nnode.status({ fill: estado === 'NORMAL' ? 'green' : 'red', shape: 'dot', text: `${(v ? 'SI' : 'NO')} · ${estado}` });\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 580,
+        "wires": [
+            [
+                "db9147b0a9be5177",
+                "d405e98b1d0a306a"
+            ]
+        ],
+        "id": "89c65d54d9192e40",
+        "z": "6529bb527bf44d08"
+    },
+    {
+        "type": "mqtt in",
+        "name": "Sonido detectado",
+        "topic": "smartcampus/ubicacion1/esp32/sonido_det",
+        "qos": "1",
+        "datatype": "auto-detect",
+        "broker": "cc210cd09781566c",
+        "nl": false,
+        "rap": true,
+        "rh": 0,
+        "inputs": 0,
+        "x": 150,
+        "y": 580,
+        "wires": [
+            [
+                "89c65d54d9192e40"
+            ]
+        ],
+        "id": "59099fd9447f704e",
+        "z": "6529bb527bf44d08"
+    }
+]

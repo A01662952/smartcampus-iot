@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Campus · Monitoreo ambiental</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:#0b1020; --panel:rgba(23,30,48,.78); --panel2:#141b2d; --borde:rgba(148,163,184,.14);
+    --texto:#e8ecf5; --tenue:#8b95ad; --ok:#22c55e; --aviso:#f59e0b; --alerta:#ef4444; --sin:#64748b;
+    --acento:#38bdf8; --morado:#a78bfa; --radio:16px;
+  }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  body {
+    margin:0; color:var(--texto); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    background:
+      radial-gradient(1200px 600px at 10% -10%, rgba(56,189,248,.12), transparent 60%),
+      radial-gradient(900px 500px at 100% 0%, rgba(167,139,250,.12), transparent 60%), var(--bg);
+    min-height:100vh;
+  }
+  /* ---------- Encabezado ---------- */
+  header {
+    position:sticky; top:0; z-index:10; display:flex; flex-wrap:wrap; gap:12px; align-items:center;
+    justify-content:space-between; padding:12px 24px; background:rgba(11,16,32,.82);
+    backdrop-filter:blur(10px); border-bottom:1px solid var(--borde);
+  }
+  .marca { display:flex; align-items:center; gap:12px; }
+  .logo { width:38px; height:38px; border-radius:11px; display:grid; place-items:center; font-size:20px;
+          background:linear-gradient(135deg,#38bdf8,#a78bfa); box-shadow:0 6px 20px rgba(56,189,248,.35); }
+  h1 { margin:0; font-size:1.08rem; letter-spacing:.01em; }
+  h1 small { display:block; color:var(--tenue); font-weight:400; font-size:.76rem; margin-top:2px; }
+  nav { display:flex; gap:4px; }
+  nav a { color:var(--tenue); text-decoration:none; font-size:.82rem; padding:6px 10px; border-radius:8px; }
+  nav a:hover { color:var(--texto); background:var(--panel2); }
+  .controles { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  select, .btn { background:var(--panel2); color:var(--texto); border:1px solid var(--borde);
+                 border-radius:9px; padding:6px 11px; font-size:.82rem; cursor:pointer; font-family:inherit; }
+  .btn:hover { border-color:rgba(56,189,248,.5); }
+  .btn.activo { border-color:var(--acento); color:var(--acento); background:rgba(56,189,248,.08); }
+  .btn.demo.activo { border-color:var(--aviso); color:var(--aviso); background:rgba(245,158,11,.1); }
+  .pill { display:inline-flex; align-items:center; gap:6px; font-size:.76rem; padding:5px 10px;
+          border-radius:999px; background:var(--panel2); border:1px solid var(--borde); }
+  .punto { width:8px; height:8px; border-radius:50%; background:var(--sin); }
+  .punto.ok { background:var(--ok); box-shadow:0 0 0 3px rgba(34,197,94,.18); animation:latir 2s infinite; }
+  .punto.alerta { background:var(--alerta); }
+  @keyframes latir { 50% { box-shadow:0 0 0 6px rgba(34,197,94,0); } }
+
+  .aviso-demo { display:none; text-align:center; padding:7px 12px; font-size:.8rem; font-weight:600;
+                background:repeating-linear-gradient(45deg,rgba(245,158,11,.16) 0 12px,rgba(245,158,11,.08) 12px 24px);
+                color:#fbbf24; border-bottom:1px solid rgba(245,158,11,.3); }
+  body.demo .aviso-demo { display:block; }
+
+  main { max-width:1320px; margin:0 auto; padding:22px 24px 10px; }
+  section { margin-bottom:26px; }
+  .titulo-seccion { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin:0 0 12px; }
+  .titulo-seccion h2 { margin:0; font-size:1rem; }
+  .titulo-seccion span { color:var(--tenue); font-size:.78rem; }
+  .panel { background:var(--panel); border:1px solid var(--borde); border-radius:var(--radio);
+           backdrop-filter:blur(6px); }
+
+  /* ---------- Conclusión ---------- */
+  .conclusion { display:grid; grid-template-columns:220px 1fr; gap:22px; padding:22px; position:relative; overflow:hidden; }
+  .conclusion::before { content:""; position:absolute; inset:0; opacity:.5; pointer-events:none;
+                        background:radial-gradient(500px 200px at 0% 0%, var(--color-estado, transparent), transparent 70%); }
+  .medidor { position:relative; display:grid; place-items:center; }
+  .medidor svg { width:200px; height:200px; transform:rotate(-90deg); }
+  .medidor .fondo { stroke:rgba(148,163,184,.15); }
+  .medidor .arco { stroke:var(--color-estado, var(--sin)); stroke-linecap:round; transition:stroke-dashoffset .8s ease, stroke .5s; }
+  .medidor .centro { position:absolute; text-align:center; }
+  .medidor .numero { font-size:2.6rem; font-weight:750; line-height:1; }
+  .medidor .etq { color:var(--tenue); font-size:.72rem; margin-top:4px; }
+  .veredicto .estado-general { display:inline-flex; align-items:center; gap:8px; font-size:.72rem; font-weight:700;
+                               letter-spacing:.06em; padding:4px 10px; border-radius:999px;
+                               background:rgba(148,163,184,.12); color:var(--color-estado, var(--tenue)); }
+  .veredicto h3 { margin:10px 0 6px; font-size:1.45rem; }
+  .veredicto p.resumen { margin:0 0 14px; color:#c9d1e3; line-height:1.5; }
+  .hallazgos { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
+  .hallazgo { display:flex; gap:10px; padding:11px 12px; border-radius:12px; background:rgba(15,21,36,.7);
+              border:1px solid var(--borde); border-left:3px solid var(--sin); }
+  .hallazgo.ok { border-left-color:var(--ok); } .hallazgo.aviso { border-left-color:var(--aviso); }
+  .hallazgo.alerta { border-left-color:var(--alerta); }
+  .hallazgo .ico { font-size:1.2rem; }
+  .hallazgo b { display:block; font-size:.82rem; margin-bottom:2px; }
+  .hallazgo span { color:var(--tenue); font-size:.76rem; line-height:1.35; }
+  .recomendaciones { margin:14px 0 0; padding:0; list-style:none; display:flex; flex-wrap:wrap; gap:8px; }
+  .recomendaciones li { font-size:.78rem; padding:6px 11px; border-radius:999px; background:rgba(56,189,248,.1);
+                        border:1px solid rgba(56,189,248,.25); color:#bae6fd; }
+  .nota { color:var(--tenue); font-size:.7rem; margin-top:12px; }
+
+  /* ---------- Tarjetas ---------- */
+  .tarjetas { display:grid; grid-template-columns:repeat(auto-fill,minmax(178px,1fr)); gap:12px; }
+  .tarjeta { padding:14px 14px 10px; border-top:3px solid var(--sin); transition:border-color .4s, transform .2s; }
+  .tarjeta:hover { transform:translateY(-2px); }
+  .tarjeta.ok { border-top-color:var(--ok); } .tarjeta.alerta { border-top-color:var(--alerta); }
+  .tarjeta .cab { display:flex; justify-content:space-between; color:var(--tenue); font-size:.78rem; }
+  .tarjeta .valor { font-size:1.65rem; font-weight:700; margin:6px 0 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tarjeta .valor.texto { font-size:1.15rem; line-height:2rem; }
+  .tarjeta .estado { font-size:.7rem; font-weight:700; letter-spacing:.05em; color:var(--sin); }
+  .tarjeta.ok .estado { color:var(--ok); } .tarjeta.alerta .estado { color:var(--alerta); }
+  .tarjeta .meta { color:var(--tenue); font-size:.7rem; margin-top:4px; min-height:1.9em; }
+  .tarjeta canvas { width:100%; height:34px; display:block; margin-top:6px; }
+
+  /* ---------- Gráficas ---------- */
+  .graficas { display:grid; grid-template-columns:repeat(auto-fit,minmax(430px,1fr)); gap:14px; }
+  .graficas .panel { padding:14px; }
+  .graficas h3 { margin:0 0 10px; font-size:.86rem; color:var(--tenue); font-weight:600; }
+  .lienzo { position:relative; height:230px; }
+
+  /* ---------- Diagrama animado ---------- */
+  .flujo { display:grid; grid-template-columns:1fr; gap:14px; }
+  .flujo .lado { display:grid; grid-template-columns:2fr 1fr; gap:14px; align-items:start; }
+  .flujo .panel { padding:14px; }
+  #diagrama { width:100%; height:auto; display:block; }
+  #diagrama .grupo { fill:rgba(15,21,36,.55); stroke:rgba(148,163,184,.22); stroke-width:1.2; }
+  #diagrama .grupo.docker { stroke:#38bdf8; stroke-dasharray:7 6; fill:rgba(56,189,248,.04); }
+  #diagrama .etq-grupo { fill:var(--tenue); font-size:12px; font-weight:600; letter-spacing:.04em; }
+  #diagrama .nodo rect { fill:#121a2c; stroke:rgba(148,163,184,.3); stroke-width:1.3; transition:all .3s; }
+  #diagrama .nodo { cursor:pointer; }
+  #diagrama .nodo:hover rect { stroke:#7dd3fc; }
+  #diagrama .nodo.activo rect { stroke:var(--c, #38bdf8); stroke-width:2.4; filter:url(#brillo); }
+  #diagrama .nodo.vivo .led { fill:var(--ok); }
+  #diagrama .led { fill:var(--sin); }
+  #diagrama .nodo .ico { font-size:20px; }
+  #diagrama .nodo .nom { fill:var(--texto); font-size:13px; font-weight:650; }
+  #diagrama .nodo .sub { fill:var(--tenue); font-size:10.5px; }
+  #diagrama .ruta { fill:none; stroke:rgba(148,163,184,.28); stroke-width:2; stroke-dasharray:5 7; animation:fluir 1.2s linear infinite; }
+  #diagrama .ruta.activa { stroke:var(--c, #38bdf8); stroke-width:2.6; }
+  #diagrama .etq-ruta { fill:#94a3b8; font-size:10px; }
+  #diagrama .paquete circle { fill:var(--c, #38bdf8); filter:url(#brillo); }
+  #diagrama .paquete rect { fill:rgba(11,16,32,.92); stroke:var(--c, #38bdf8); }
+  #diagrama .paquete text { fill:#e8ecf5; font-size:10.5px; font-family:ui-monospace,Consolas,monospace; }
+  @keyframes fluir { to { stroke-dashoffset:-24; } }
+  .pasos { list-style:none; margin:0; padding:0; counter-reset:paso; display:grid; grid-template-columns:repeat(2,1fr); gap:4px; }
+  .pasos li { counter-increment:paso; position:relative; padding:8px 8px 8px 38px; border-radius:10px;
+              font-size:.8rem; color:var(--tenue); line-height:1.35; transition:all .3s; }
+  .pasos li::before { content:counter(paso); position:absolute; left:8px; top:8px; width:20px; height:20px;
+                      border-radius:50%; display:grid; place-items:center; font-size:.7rem; font-weight:700;
+                      background:var(--panel2); border:1px solid var(--borde); }
+  .pasos li b { color:var(--texto); display:block; font-size:.82rem; }
+  .pasos li.activo { background:rgba(56,189,248,.09); color:#cbd5e1; }
+  .pasos li.activo::before { background:var(--acento); color:#0b1020; border-color:var(--acento); }
+  .info-nodo { margin-top:0; padding:12px; border-radius:12px; background:rgba(15,21,36,.7);
+               border:1px solid var(--borde); font-size:.78rem; color:#cbd5e1; line-height:1.45; min-height:86px; }
+  .info-nodo b { color:var(--texto); }
+  .controles-flujo { display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap; }
+
+  footer { color:var(--tenue); font-size:.72rem; text-align:center; padding:18px; }
+  @media (max-width:900px) {
+    .flujo .lado { grid-template-columns:1fr; }
+    .pasos { grid-template-columns:1fr; }
+    .conclusion { grid-template-columns:1fr; justify-items:center; text-align:center; }
+    .hallazgo { text-align:left; }
+    .recomendaciones { justify-content:center; }
+    nav { display:none; }
+  }
+  @media (max-width:520px) {
+    main { padding:14px; }
+    header { padding:10px 14px; }
+    .graficas { grid-template-columns:1fr; }
+    .tarjetas { grid-template-columns:repeat(2,1fr); }
+    .tarjeta .valor { font-size:1.3rem; }
+    .tarjeta .valor.texto { font-size:.98rem; line-height:1.6rem; }
+    .medidor svg { width:160px; height:160px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="marca">
+    <div class="logo">🏫</div>
+    <h1>Smart Campus · Monitoreo ambiental<small id="actualizado">Conectando…</small></h1>
+  </div>
+  <nav>
+    <a href="#s-conclusion">Conclusión</a><a href="#s-sensores">Sensores</a>
+    <a href="#s-historico">Histórico</a><a href="#s-flujo">Arquitectura</a>
+  </nav>
+  <div class="controles">
+    <span class="pill" title="Último dato del UNO Q"><span class="punto" id="placa-unoq"></span>UNO Q</span>
+    <span class="pill" title="Último dato del ESP32"><span class="punto" id="placa-esp32"></span>ESP32</span>
+    <span class="pill" title="Conexión con SQL Server"><span class="punto" id="estado-sql"></span>SQL</span>
+    <select id="ubicacion" title="Unidad de monitoreo"></select>
+    <button class="btn demo" id="btn-demo" title="Genera datos de ejemplo para presentar sin hardware">▶ Modo demo</button>
+  </div>
+</header>
+<div class="aviso-demo">MODO DEMOSTRACIÓN · Los valores son simulados en el navegador, no provienen de los sensores ni de SQL Server</div>
+
+<main>
+  <!-- 1. Conclusión del espacio -->
+  <section id="s-conclusion">
+    <div class="titulo-seccion"><h2>Conclusión del espacio físico</h2><span id="conclusion-hora"></span></div>
+    <div class="panel conclusion" id="conclusion">
+      <div class="medidor">
+        <svg viewBox="0 0 120 120"><circle class="fondo" cx="60" cy="60" r="50" fill="none" stroke-width="10"/>
+          <circle class="arco" id="arco" cx="60" cy="60" r="50" fill="none" stroke-width="10"
+                  stroke-dasharray="314.16" stroke-dashoffset="314.16"/></svg>
+        <div class="centro"><div class="numero" id="indice">—</div><div class="etq">Índice de confort</div></div>
+      </div>
+      <div class="veredicto">
+        <span class="estado-general" id="estado-general">SIN DATOS</span>
+        <h3 id="titulo-conclusion">Esperando lecturas de los sensores</h3>
+        <p class="resumen" id="resumen-conclusion">Cuando lleguen datos, aquí aparecerá una evaluación del espacio:
+          confort térmico, ocupación, ruido y paso libre.</p>
+        <div class="hallazgos" id="hallazgos"></div>
+        <ul class="recomendaciones" id="recomendaciones"></ul>
+        <div class="nota">Evaluación automática con umbrales propuestos por el equipo (no normativos). Ocupación y ruido usan
+          el promedio del periodo seleccionado.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Sensores en vivo -->
+  <section id="s-sensores">
+    <div class="titulo-seccion"><h2>Sensores en vivo</h2><span>Se actualiza cada 2 s</span></div>
+    <div class="tarjetas" id="tarjetas"></div>
+  </section>
+
+  <!-- 3. Histórico -->
+  <section id="s-historico">
+    <div class="titulo-seccion"><h2>Histórico</h2><span class="controles" id="rangos"></span></div>
+    <div class="graficas">
+      <div class="panel"><h3>🌡️ Temperatura y 💧 humedad</h3><div class="lienzo"><canvas id="g-clima"></canvas></div></div>
+      <div class="panel"><h3>📏 Distancia (cm)</h3><div class="lienzo"><canvas id="g-dist"></canvas></div></div>
+      <div class="panel"><h3>🔊 Nivel de sonido (amplitud ADC)</h3><div class="lienzo"><canvas id="g-sonido"></canvas></div></div>
+      <div class="panel"><h3>🚶 Actividad (% del tiempo en cada intervalo)</h3><div class="lienzo"><canvas id="g-eventos"></canvas></div></div>
+    </div>
+  </section>
+
+  <!-- 4. Diagrama animado -->
+  <section id="s-flujo">
+    <div class="titulo-seccion"><h2>¿Cómo viajan los datos?</h2><span>Haz clic en un bloque para ver qué hace</span></div>
+    <div class="flujo">
+      <div class="panel">
+        <div class="controles-flujo">
+          <button class="btn activo" id="btn-pausa">⏸ Pausar</button>
+          <button class="btn" id="btn-lento">🐢 Lento</button>
+          <span class="pill" id="origen-flujo">Origen: ESP32</span>
+        </div>
+        <svg id="diagrama" viewBox="0 0 1090 510" role="img" aria-label="Flujo de datos del sistema"></svg>
+      </div>
+      <div class="lado">
+        <div class="panel"><ol class="pasos" id="pasos"></ol></div>
+        <div class="panel"><div class="info-nodo" id="info-nodo">👆 Haz clic en cualquier bloque del diagrama para ver qué hace.</div></div>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>Sensores → ESP32 / UNO Q → MQTT (Mosquitto) → Node-RED → SQL Server (tc1004b.dbo.prj) → Flask → este navegador · Horas locales</footer>
+
+<script>
+// =====================================================================
+// Configuración
+// =====================================================================
+const API = '/api';
+const SIN_DATOS_MS = 10000;                 // >10 s sin lectura = dato viejo
+const RANGOS = [[15, '15 min'], [60, '1 h'], [360, '6 h'], [1440, '24 h']];
+const C = { ok: '#22c55e', aviso: '#f59e0b', alerta: '#ef4444', sin: '#64748b',
+            temp: '#fb923c', hum: '#38bdf8', dist: '#a78bfa', sonido: '#facc15', pir: '#22c55e', ir: '#f87171', det: '#e879f9' };
+
+// Diccionario de sensores: alerta(v) -> [estado, mensaje] o null si es NORMAL (mismos umbrales que Node-RED)
+const SENSORES = [
+  { clave: 'esp32/temp', nombre: 'Temperatura', icono: '🌡️', unidad: '°C', dec: 1, color: C.temp, normal: 'Dentro del umbral',
+    alerta: v => v > 30 ? ['ALTA', 'Mayor a 30 °C'] : v < 15 ? ['BAJA', 'Menor a 15 °C'] : null },
+  { clave: 'esp32/hum', nombre: 'Humedad', icono: '💧', unidad: '%', dec: 0, color: C.hum, normal: 'Dentro del umbral',
+    alerta: v => v > 70 ? ['ALTA', 'Mayor a 70 %'] : v < 30 ? ['BAJA', 'Menor a 30 %'] : null },
+  { clave: 'unoq/dist', nombre: 'Distancia', icono: '📏', unidad: 'cm', dec: 1, color: C.dist, normal: 'Sin objeto cercano',
+    alerta: v => v < 20 ? ['CERCANO', 'Objeto a menos de 20 cm'] : null },
+  { clave: 'esp32/sonido', nombre: 'Nivel de sonido', icono: '🔊', unidad: '', dec: 0, color: C.sonido, normal: 'Nivel normal',
+    alerta: v => v > 1500 ? ['RUIDO ALTO', 'Nivel elevado'] : null },
+  { clave: 'unoq/pir', nombre: 'Movimiento', icono: '🚶', bool: ['Detectado', 'Sin movimiento'], color: C.pir, normal: 'Sin movimiento',
+    alerta: v => v ? ['MOVIMIENTO', 'Movimiento detectado'] : null },
+  { clave: 'unoq/ir', nombre: 'Obstáculo', icono: '🚧', bool: ['Presente', 'Libre'], color: C.ir, normal: 'Sin obstáculo',
+    alerta: v => v ? ['OBSTÁCULO', 'Obstáculo detectado'] : null },
+  { clave: 'esp32/sonido_det', nombre: 'Sonido detectado', icono: '👂', bool: ['Sí', 'No'], color: C.det, normal: 'Sin sonido',
+    alerta: v => v ? ['SONIDO', 'Sonido detectado'] : null },
+];
+
+const estado = { minutos: 60, ubicacion: 'ubicacion1', demo: false, sensores: {}, series: {}, ahora: Date.now(), sqlOk: null };
+const graficas = {};
+const $ = id => document.getElementById(id);
+
+// =====================================================================
+// Utilidades
+// =====================================================================
+function hace(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  return s < 60 ? `hace ${s} s` : s < 3600 ? `hace ${Math.round(s / 60)} min` : `hace ${Math.round(s / 3600)} h`;
+}
+const promedio = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null;
+const dato = clave => estado.sensores[`${estado.ubicacion}/${clave}`];
+const serie = clave => estado.series[`${estado.ubicacion}/${clave}`] || [];
+const fresco = d => d && (estado.ahora - d.ts) <= SIN_DATOS_MS;
+
+async function pedir(ruta) {
+  const r = await fetch(`${API}/${ruta}`, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+
+// =====================================================================
+// Modo demo: datos simulados en el navegador (claramente marcados)
+// =====================================================================
+const demo = { v: { temp: 24, hum: 46, dist: 80, sonido: 180 }, t0: Date.now() };
+function pasoDemo() {
+  const v = demo.v, t = (Date.now() - demo.t0) / 1000;
+  v.temp = Math.min(31, Math.max(19, 24 + 3.2 * Math.sin(t / 40) + (Math.random() - .5) * .3));
+  v.hum = Math.min(75, Math.max(28, 47 + 9 * Math.sin(t / 55 + 1) + (Math.random() - .5)));
+  v.dist = Math.random() < .12 ? 8 + Math.random() * 12 : Math.min(150, Math.max(25, v.dist + (Math.random() - .5) * 18));
+  v.sonido = Math.max(30, 220 + 180 * Math.sin(t / 9) + (Math.random() < .08 ? 1400 : 0) + Math.random() * 60);
+  const pir = Math.random() < .35 ? 1 : 0;
+  const ahora = Date.now(), u = estado.ubicacion;
+  const set = (k, valor) => { estado.sensores[`${u}/${k}`] = { valor: Math.round(valor * 10) / 10, ts: ahora }; };
+  set('esp32/temp', v.temp); set('esp32/hum', Math.round(v.hum)); set('unoq/dist', v.dist);
+  set('esp32/sonido', Math.round(v.sonido)); set('unoq/pir', pir); set('unoq/ir', v.dist < 20 ? 1 : 0);
+  set('esp32/sonido_det', v.sonido > 600 ? 1 : 0);
+  estado.ahora = ahora;
+}
+function historicoDemo() {
+  const n = 120, paso = estado.minutos * 60000 / n, fin = Date.now(), u = estado.ubicacion, s = {};
+  const add = (k, f) => { s[`${u}/${k}`] = Array.from({ length: n }, (_, i) => ({ x: fin - (n - i) * paso, y: f(i) })); };
+  add('esp32/temp', i => +(24 + 3 * Math.sin(i / 14) + Math.random() * .3).toFixed(2));
+  add('esp32/hum', i => +(47 + 8 * Math.sin(i / 18 + 1) + Math.random()).toFixed(1));
+  add('unoq/dist', () => +(30 + Math.random() * 90).toFixed(1));
+  add('esp32/sonido', i => Math.round(220 + 160 * Math.sin(i / 6) + Math.random() * 80));
+  add('unoq/pir', i => +(Math.max(0, Math.sin(i / 10)) * .6 + Math.random() * .15).toFixed(2));
+  add('unoq/ir', () => +(Math.random() * .2).toFixed(2));
+  add('esp32/sonido_det', i => +(Math.max(0, Math.sin(i / 6)) * .5).toFixed(2));
+  estado.series = s;
+}
+
+// =====================================================================
+// Conclusión del espacio: reglas sobre los valores actuales y el periodo
+// =====================================================================
+function evaluarEspacio() {
+  const val = k => { const d = dato(k); return fresco(d) ? d.valor : null; };
+  const t = val('esp32/temp'), h = val('esp32/hum'), dist = val('unoq/dist'), ir = val('unoq/ir');
+  const pirPct = promedio(serie('unoq/pir').map(p => p.y));          // fracción del tiempo con movimiento
+  const ruido = promedio(serie('esp32/sonido').map(p => p.y));
+  const pirAhora = val('unoq/pir');
+  const hallazgos = [], recs = new Set();
+  let penal = 0, evaluados = 0;
+  const add = (nivel, icono, titulo, texto) => {
+    hallazgos.push({ nivel, icono, titulo, texto });
+    evaluados++; penal += nivel === 'alerta' ? 30 : nivel === 'aviso' ? 15 : 0;
+  };
+
+  // Confort térmico
+  if (t !== null) {
+    if (t > 30) { add('alerta', '🥵', 'Muy caluroso', `${t.toFixed(1)} °C supera el rango de confort (20–26 °C).`); recs.add('Encender aire acondicionado o ventilar'); }
+    else if (t > 26) { add('aviso', '☀️', 'Cálido', `${t.toFixed(1)} °C, por encima del rango de confort.`); recs.add('Abrir ventanas o aumentar ventilación'); }
+    else if (t < 18) { add('aviso', '🥶', 'Frío', `${t.toFixed(1)} °C, por debajo del rango de confort.`); recs.add('Cerrar ventanas o encender calefacción'); }
+    else add('ok', '🌡️', 'Temperatura confortable', `${t.toFixed(1)} °C dentro de 18–26 °C.`);
+  }
+  // Humedad
+  if (h !== null) {
+    if (h > 70) { add('alerta', '💦', 'Humedad muy alta', `${h} %: riesgo de condensación y moho.`); recs.add('Ventilar para reducir humedad'); }
+    else if (h > 60) { add('aviso', '💧', 'Ambiente húmedo', `${h} %, por encima de lo recomendado (30–60 %).`); recs.add('Ventilar el espacio'); }
+    else if (h < 30) { add('aviso', '🏜️', 'Ambiente seco', `${h} %: puede causar molestias.`); recs.add('Considerar un humidificador'); }
+    else add('ok', '💧', 'Humedad adecuada', `${h} % dentro de 30–60 %.`);
+  }
+  // Ocupación (PIR)
+  if (pirPct !== null || pirAhora !== null) {
+    const pct = pirPct !== null ? pirPct * 100 : pirAhora * 100;
+    if (pct >= 40) add('aviso', '👥', 'Ocupación alta', `Movimiento el ${pct.toFixed(0)} % del tiempo en el periodo.`);
+    else if (pct >= 10) add('ok', '🚶', 'Uso moderado', `Movimiento el ${pct.toFixed(0)} % del tiempo.`);
+    else add('ok', '🪑', 'Espacio poco utilizado', `Movimiento solo el ${pct.toFixed(0)} % del tiempo.`);
+    if (pct >= 40 && t !== null && t > 26) recs.add('Alta ocupación con calor: reforzar ventilación');
+  }
+  // Ruido
+  if (ruido !== null) {
+    if (ruido > 1500) { add('alerta', '📢', 'Ambiente ruidoso', `Nivel promedio ${Math.round(ruido)} (ADC).`); recs.add('Reducir fuentes de ruido'); }
+    else if (ruido > 600) add('aviso', '🗣️', 'Ruido moderado', `Nivel promedio ${Math.round(ruido)}: conversación o actividad.`);
+    else add('ok', '🤫', 'Ambiente tranquilo', `Nivel promedio ${Math.round(ruido)} (ADC).`);
+  }
+  // Paso libre (HC-SR04 + IR)
+  if (dist !== null || ir !== null) {
+    if ((dist !== null && dist < 20) || ir === 1) { add('aviso', '🚧', 'Paso obstruido', dist !== null ? `Objeto a ${dist.toFixed(0)} cm del sensor.` : 'El sensor IR detecta un obstáculo.'); recs.add('Verificar que el paso esté libre'); }
+    else add('ok', '🟢', 'Paso libre', dist !== null ? `Objeto más cercano a ${dist.toFixed(0)} cm.` : 'Sin obstáculos.');
+  }
+
+  if (!evaluados) return null;
+  const indice = Math.max(0, 100 - penal);
+  const nivel = hallazgos.some(x => x.nivel === 'alerta') || indice < 60 ? 'alerta'
+              : hallazgos.some(x => x.nivel === 'aviso') ? 'aviso' : 'ok';
+  const titulo = { ok: 'El espacio está en buenas condiciones', aviso: 'El espacio requiere atención', alerta: 'Condiciones desfavorables en el espacio' }[nivel];
+  const malos = hallazgos.filter(x => x.nivel !== 'ok').map(x => x.titulo.toLowerCase());
+  const resumen = malos.length
+    ? `Se detectó: ${malos.join(', ')}. ${recs.size ? 'Se sugieren las acciones de abajo.' : ''}`
+    : 'Todas las variables medidas están dentro de los rangos propuestos. El espacio es apto para su uso.';
+  if (!recs.size) recs.add('Sin acciones necesarias');
+  return { indice, nivel, titulo, resumen, hallazgos, recs: [...recs] };
+}
+
+function pintarConclusion() {
+  const r = evaluarEspacio();
+  const caja = $('conclusion');
+  if (!r) {
+    caja.style.setProperty('--color-estado', 'transparent');
+    $('indice').textContent = '—'; $('arco').style.strokeDashoffset = 314.16;
+    $('estado-general').textContent = 'SIN DATOS';
+    $('titulo-conclusion').textContent = 'Esperando lecturas de los sensores';
+    $('resumen-conclusion').textContent = 'No hay lecturas recientes. Revisa que las placas estén encendidas y que smartcampus.py esté corriendo, o activa el modo demo.';
+    $('hallazgos').innerHTML = ''; $('recomendaciones').innerHTML = '';
+    return;
+  }
+  const color = C[r.nivel];
+  caja.style.setProperty('--color-estado', color);
+  $('indice').textContent = r.indice;
+  $('arco').style.strokeDashoffset = 314.16 * (1 - r.indice / 100);
+  $('estado-general').innerHTML = `<span class="punto" style="background:${color}"></span>${{ ok: 'ÓPTIMO', aviso: 'ATENCIÓN', alerta: 'ALERTA' }[r.nivel]}`;
+  $('titulo-conclusion').textContent = r.titulo;
+  $('resumen-conclusion').textContent = r.resumen;
+  $('hallazgos').innerHTML = r.hallazgos.map(x =>
+    `<div class="hallazgo ${x.nivel}"><div class="ico">${x.icono}</div><div><b>${x.titulo}</b><span>${x.texto}</span></div></div>`).join('');
+  $('recomendaciones').innerHTML = r.recs.map(x => `<li>${x === 'Sin acciones necesarias' ? '✅' : '💡'} ${x}</li>`).join('');
+  $('conclusion-hora').textContent = `Evaluado ${new Date().toLocaleTimeString()}`;
+}
+
+// =====================================================================
+// Tarjetas con mini-gráfica
+// =====================================================================
+function crearTarjetas() {
+  $('tarjetas').innerHTML = SENSORES.map(s => `
+    <div class="panel tarjeta" id="t-${s.clave}">
+      <div class="cab"><span>${s.icono} ${s.nombre}</span><span>${s.clave.split('/')[0].toUpperCase()}</span></div>
+      <div class="valor${s.bool ? ' texto' : ''}">—</div>
+      <div class="estado">SIN DATOS</div>
+      <div class="meta">Esperando lecturas…</div>
+      <canvas width="200" height="34"></canvas>
+    </div>`).join('');
+}
+
+function miniGrafica(canvas, puntos, color) {
+  const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth || 200, h = 34;
+  canvas.width = w * dpr; canvas.height = h * dpr;
+  const g = canvas.getContext && canvas.getContext('2d');
+  if (!g) return;
+  g.scale(dpr, dpr); g.clearRect(0, 0, w, h);
+  if (puntos.length < 2) return;
+  const ys = puntos.map(p => p.y), min = Math.min(...ys), max = Math.max(...ys), rango = max - min || 1;
+  const x0 = puntos[0].x, dx = (puntos[puntos.length - 1].x - x0) || 1;
+  const P = puntos.map(p => [((p.x - x0) / dx) * w, h - 3 - ((p.y - min) / rango) * (h - 6)]);
+  const grad = g.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, color + '55'); grad.addColorStop(1, color + '00');
+  g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+  g.lineTo(w, h); g.lineTo(0, h); g.closePath(); g.fillStyle = grad; g.fill();
+  g.beginPath(); P.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y));
+  g.strokeStyle = color; g.lineWidth = 1.6; g.stroke();
+}
+
+function pintarTarjetas() {
+  for (const s of SENSORES) {
+    const d = dato(s.clave), el = $(`t-${s.clave}`), reciente = fresco(d);
+    const [est, msg] = d ? (s.alerta(d.valor) || ['NORMAL', s.normal]) : [];
+    el.className = 'panel tarjeta ' + (!reciente ? '' : est === 'NORMAL' ? 'ok' : 'alerta');
+    el.querySelector('.valor').textContent = !d ? '—' : s.bool ? s.bool[d.valor ? 0 : 1] : `${Number(d.valor).toFixed(s.dec)} ${s.unidad}`;
+    el.querySelector('.estado').textContent = !d ? 'SIN DATOS' : reciente ? est : 'SIN DATOS RECIENTES';
+    el.querySelector('.meta').textContent = d ? `${msg} · ${hace(estado.ahora - d.ts)}` : 'Esperando lecturas…';
+    const pts = s.bool ? serie(s.clave).map(p => ({ x: p.x, y: p.y * 100 })) : serie(s.clave);
+    miniGrafica(el.querySelector('canvas'), pts, s.color);
+  }
+}
+
+function pintarEstados() {
+  for (const disp of ['unoq', 'esp32']) {
+    const ts = Object.entries(estado.sensores).filter(([k]) => k.startsWith(`${estado.ubicacion}/${disp}/`)).map(([, d]) => d.ts);
+    const ultimo = ts.length ? Math.max(...ts) : null, vivo = ultimo && (estado.ahora - ultimo) <= SIN_DATOS_MS;
+    $(`placa-${disp}`).className = 'punto ' + (!ultimo ? '' : vivo ? 'ok' : 'alerta');
+    $(`placa-${disp}`).parentElement.title = ultimo ? `Último dato ${hace(estado.ahora - ultimo)}` : 'Sin datos';
+    diagramaVivo(disp, vivo);
+  }
+  $('estado-sql').className = 'punto ' + (estado.demo ? '' : estado.sqlOk === null ? '' : estado.sqlOk ? 'ok' : 'alerta');
+  diagramaVivo('sql', !estado.demo && estado.sqlOk);
+  const algunoVivo = Object.values(estado.sensores).some(d => (estado.ahora - d.ts) <= SIN_DATOS_MS);
+  diagramaVivo('red', algunoVivo);
+}
+
+function actualizarUbicaciones() {
+  const lista = [...new Set(Object.keys(estado.sensores).map(k => k.split('/')[0]))].sort();
+  if (!lista.includes(estado.ubicacion)) lista.unshift(estado.ubicacion);
+  const sel = $('ubicacion');
+  if (sel.options.length !== lista.length) {
+    sel.innerHTML = lista.map(u => `<option value="${u}">📍 ${u}</option>`).join('');
+    sel.value = estado.ubicacion;
+  }
+}
+
+// =====================================================================
+// Gráficas históricas (Chart.js)
+// =====================================================================
+function crearGrafica(id, conjuntos, ejes = {}) {
+  if (typeof Chart === 'undefined') return;
+  const base = { ticks: { color: '#8b95ad' }, grid: { color: 'rgba(148,163,184,.1)' } };
+  const escalas = {
+    x: { type: 'linear', ...base, ticks: { color: '#8b95ad', maxTicksLimit: 6,
+         callback: v => new Date(v).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) } },
+    y: { ...base, ...(ejes.y || {}) },
+  };
+  if (ejes.y1) escalas.y1 = { ...base, position: 'right', grid: { drawOnChartArea: false }, ...ejes.y1 };
+  graficas[id] = new Chart($(id), {
+    type: 'line',
+    data: { datasets: conjuntos.map(c => ({
+      label: c.label, data: [], yAxisID: c.eje || 'y', borderColor: c.color, backgroundColor: c.color + '30',
+      borderWidth: 2, pointRadius: 0, tension: c.escalon ? 0 : .35, stepped: !!c.escalon, fill: !!c.relleno })) },
+    options: {
+      responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
+      interaction: { mode: 'nearest', axis: 'x', intersect: false },
+      plugins: { legend: { labels: { color: '#e8ecf5', boxWidth: 10, usePointStyle: true } },
+                 tooltip: { callbacks: { title: it => new Date(it[0].parsed.x).toLocaleString() } } },
+      scales: escalas,
+    },
+  });
+}
+
+function crearGraficas() {
+  crearGrafica('g-clima', [{ label: 'Temperatura (°C)', color: C.temp }, { label: 'Humedad (%)', color: C.hum, eje: 'y1' }],
+               { y1: { min: 0, max: 100 } });
+  crearGrafica('g-dist', [{ label: 'Distancia (cm)', color: C.dist, relleno: true }], { y: { min: 0 } });
+  crearGrafica('g-sonido', [{ label: 'Nivel de sonido', color: C.sonido, relleno: true }], { y: { min: 0 } });
+  crearGrafica('g-eventos', [{ label: 'Movimiento', color: C.pir, escalon: true }, { label: 'Obstáculo', color: C.ir, escalon: true },
+                             { label: 'Sonido detectado', color: C.det, escalon: true }],
+               { y: { min: 0, max: 100, ticks: { color: '#8b95ad', callback: v => v + ' %' } } });
+}
+
+function pintarGraficas() {
+  const pct = k => serie(k).map(p => ({ x: p.x, y: Math.round(p.y * 100) }));
+  const poner = (id, datos) => { const g = graficas[id]; if (!g) return; g.data.datasets.forEach((ds, i) => { ds.data = datos[i]; }); g.update(); };
+  poner('g-clima', [serie('esp32/temp'), serie('esp32/hum')]);
+  poner('g-dist', [serie('unoq/dist')]);
+  poner('g-sonido', [serie('esp32/sonido')]);
+  poner('g-eventos', [pct('unoq/pir'), pct('unoq/ir'), pct('esp32/sonido_det')]);
+}
+
+function crearRangos() {
+  $('rangos').innerHTML = RANGOS.map(([m, t]) => `<button class="btn${m === estado.minutos ? ' activo' : ''}" data-min="${m}">${t}</button>`).join('');
+  $('rangos').onclick = e => { const m = Number(e.target.dataset.min); if (!m) return; estado.minutos = m; crearRangos(); cargarHistorico(); };
+}
+
+// =====================================================================
+// Carga de datos
+// =====================================================================
+async function cargarActual() {
+  if (estado.demo) { pasoDemo(); return refrescar('Datos simulados'); }
+  try {
+    const r = await pedir('actual');
+    estado.sensores = r.sensores || {}; estado.ahora = r.ahora || Date.now(); estado.sqlOk = true;
+    refrescar(`actualizado ${new Date().toLocaleTimeString()}`);
+  } catch (e) {
+    estado.sqlOk = false;
+    refrescar(`sin conexión con el servidor (${e.message})`);
+  }
+}
+
+async function cargarHistorico() {
+  if (estado.demo) { historicoDemo(); pintarGraficas(); pintarTarjetas(); pintarConclusion(); return; }
+  try {
+    const r = await pedir(`historico?minutos=${estado.minutos}`);
+    estado.series = r.series || {};
+  } catch (e) { console.error('Histórico:', e); estado.series = {}; }
+  pintarGraficas(); pintarTarjetas(); pintarConclusion();
+}
+
+function refrescar(texto) {
+  actualizarUbicaciones(); pintarTarjetas(); pintarEstados(); pintarConclusion();
+  $('actualizado').textContent = `📍 ${estado.ubicacion} · ${texto}`;
+}
+
+// =====================================================================
+// Diagrama animado del flujo de datos
+// =====================================================================
+const NODOS = {
+  sensA: { x: 24,  y: 60,  w: 162, h: 64, ico: '🌡️', nom: 'DHT11 · Sonido', sub: 'GPIO27 · GPIO33/35',
+           info: '<b>Sensores del ESP32.</b> El DHT11 mide temperatura y humedad (protocolo digital de un hilo). El micrófono KY-038 entrega una señal analógica (AO, ADC de 12 bits) y una digital (DO) cuando supera el umbral del potenciómetro.' },
+  esp:   { x: 255, y: 60,  w: 150, h: 64, ico: '📶', nom: 'ESP32', sub: 'C++ · Wi-Fi + MQTT',
+           info: '<b>ESP32.</b> Corre la parte ESP32 de smartcampus.ino. Lee sus sensores, valida cada valor con la tabla SENSORES[] (mínimo, máximo) y publica un número por tópico con PubSubClient, cada 2 s. Se reconecta solo si se cae el Wi-Fi o el broker.' },
+  sensB: { x: 24,  y: 300, w: 162, h: 64, ico: '🚶', nom: 'PIR · IR · HC-SR04', sub: 'D2 · D3 · D4/D5',
+           info: '<b>Sensores del UNO Q.</b> PIR (movimiento) e IR (obstáculo) son señales digitales 0/1. El HC-SR04 mide distancia por el tiempo de eco; su ECHO de 5 V pasa por un divisor de voltaje para no dañar la entrada de 3.3 V.' },
+  mcu:   { x: 220, y: 296, w: 104, h: 64, ico: '⚙️', nom: 'MCU', sub: 'STM32',
+           info: '<b>MCU del UNO Q (STM32U585).</b> Microcontrolador de tiempo real. Lee los sensores y manda los tres valores al procesador Linux con Bridge.notify("on_sensores", pir, ir, dist).' },
+  mpu:   { x: 342, y: 296, w: 104, h: 64, ico: '🐧', nom: 'MPU', sub: 'Linux + .py',
+           info: '<b>MPU del UNO Q (Qualcomm, Debian Linux).</b> Corre smartcampus.py: recibe los valores por Bridge, los valida con el diccionario SENSORES y con un for publica cada uno en su tópico MQTT usando paho-mqtt.' },
+  wifi:  { x: 484, y: 190, w: 146, h: 64, ico: '🛜', nom: 'Wi-Fi', sub: '192.168.137.x',
+           info: '<b>Red Wi-Fi.</b> Zona de cobertura móvil de la laptop (2.4 GHz). Las placas obtienen IP 192.168.137.x y llegan al broker en 192.168.137.1:1883, que es la propia laptop.' },
+  mqtt:  { x: 680, y: 70,  w: 150, h: 64, ico: '📮', nom: 'Mosquitto', sub: 'contenedor · :1883',
+           info: '<b>Mosquitto (broker MQTT).</b> Contenedor que recibe cada publicación y la reenvía a quien esté suscrito. No guarda datos. Tópicos: smartcampus/&lt;ubicación&gt;/&lt;placa&gt;/&lt;sensor&gt;.' },
+  nr:    { x: 900, y: 70,  w: 150, h: 64, ico: '🔀', nom: 'Node-RED', sub: 'contenedor · :1880',
+           info: '<b>Node-RED.</b> Un nodo MQTT por sensor → función "Evaluar" (valida el número y asigna estado NORMAL o alerta) → debug y nodo MSSQL-PLUS, que hace INSERT INTO prj (timestamp, sensor, value).' },
+  sql:   { x: 900, y: 300, w: 150, h: 64, ico: '🗄️', nom: 'SQL Server', sub: 'contenedor · :1433',
+           info: '<b>Microsoft SQL Server 2022.</b> Base tc1004b, tabla dbo.prj: una fila por lectura (timestamp, sensor = tópico completo, value). Es el histórico que consultan las gráficas.' },
+  dash:  { x: 680, y: 300, w: 150, h: 64, ico: '🐍', nom: 'Dashboard', sub: 'Flask · :8000',
+           info: '<b>Dashboard (Flask).</b> Contenedor Python que corre dashboard.py. Expone /api/actual (último valor por sensor) y /api/historico (promedios por intervalo) consultando SQL Server con pymssql, y sirve esta página.' },
+  web:   { x: 680, y: 436, w: 150, h: 60, ico: '💻', nom: 'Navegador', sub: 'PC o celular',
+           info: '<b>Navegador.</b> Esta página pide /api/actual cada 2 s y /api/historico cada 15 s, calcula estados y la conclusión del espacio, y dibuja las gráficas con Chart.js.' },
+};
+const RUTAS = {
+  rA: 'M186,92 L255,92', rB: 'M186,328 L220,328', rBr: 'M324,328 L342,328',
+  rW1: 'M405,92 C455,92 445,212 484,212', rW2: 'M446,328 C470,328 455,234 484,234',
+  rM: 'M630,222 C655,222 650,102 680,102', rN: 'M830,102 L900,102', rQ: 'M975,134 L975,300',
+  rD: 'M900,332 L830,332', rH: 'M755,364 L755,436',
+};
+const ETQ_RUTAS = [[200, 84, 'lectura'], [438, 128, 'MQTT'], [300, 374, 'Bridge RPC'], [838, 94, 'suscripción'], [982, 222, 'INSERT'],
+                   [842, 324, 'SELECT'], [764, 426, 'HTTP / JSON']];
+const PASOS = [
+  { b: 'Lectura', t: 'Los sensores miden y la placa lee el valor (GPIO / ADC).' },
+  { b: 'Bridge (solo UNO Q)', t: 'El MCU entrega los valores a Linux con Bridge.notify.' },
+  { b: 'Publicación MQTT', t: 'Cada sensor se publica en su tópico por Wi-Fi.' },
+  { b: 'Broker', t: 'Mosquitto reenvía el mensaje a Node-RED (suscriptor).' },
+  { b: 'Procesamiento', t: 'Node-RED valida, asigna estado y prepara el registro.' },
+  { b: 'Almacenamiento', t: 'MSSQL-PLUS inserta la fila en tc1004b.dbo.prj.' },
+  { b: 'Consulta', t: 'Flask lee SQL Server y responde en JSON.' },
+  { b: 'Visualización', t: 'El navegador muestra tarjetas, gráficas y la conclusión.' },
+];
+const FLUJOS = {
+  esp32: { color: '#38bdf8', clave: 'esp32/temp', pasos: [
+    [0, 'rA', 'sensA', 'esp', v => `temp = ${v}`], [2, 'rW1', 'esp', 'wifi', () => 'PUBLISH .../esp32/temp'],
+    [3, 'rM', 'wifi', 'mqtt', v => `${v}`], [3, 'rN', 'mqtt', 'nr', () => 'msg.topic, msg.payload'],
+    [5, 'rQ', 'nr', 'sql', () => 'INSERT INTO prj'], [6, 'rD', 'sql', 'dash', () => 'SELECT ... prj'],
+    [7, 'rH', 'dash', 'web', () => 'GET /api/actual'] ] },
+  unoq: { color: '#a78bfa', clave: 'unoq/dist', pasos: [
+    [0, 'rB', 'sensB', 'mcu', v => `dist = ${v}`], [1, 'rBr', 'mcu', 'mpu', () => 'notify(pir, ir, dist)'],
+    [2, 'rW2', 'mpu', 'wifi', () => 'PUBLISH .../unoq/dist'], [3, 'rM', 'wifi', 'mqtt', v => `${v}`],
+    [3, 'rN', 'mqtt', 'nr', () => 'msg.topic, msg.payload'], [5, 'rQ', 'nr', 'sql', () => 'INSERT INTO prj'],
+    [6, 'rD', 'sql', 'dash', () => 'SELECT ... prj'], [7, 'rH', 'dash', 'web', () => 'GET /api/actual'] ] },
+};
+const anim = { origen: 'esp32', i: 0, t0: 0, avance: 0, pausa: false, dur: 1150 };
+const svgNS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, padre) => {
+  const n = document.createElementNS(svgNS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (padre) padre.appendChild(n);
+  return n;
+};
+
+function crearDiagrama() {
+  const svg = $('diagrama');
+  const defs = el('defs', {}, svg);
+  const f = el('filter', { id: 'brillo', x: '-50%', y: '-50%', width: '200%', height: '200%' }, defs);
+  el('feGaussianBlur', { stdDeviation: '3', result: 'b' }, f);
+  const m = el('feMerge', {}, f); el('feMergeNode', { in: 'b' }, m); el('feMergeNode', { in: 'SourceGraphic' }, m);
+
+  // Grupos
+  el('rect', { class: 'grupo', x: 10, y: 22, width: 452, height: 400, rx: 18 }, svg);
+  el('text', { class: 'etq-grupo', x: 28, y: 46 }, svg).textContent = '📍 CAMPO · UBICACION1';
+  el('rect', { class: 'grupo', x: 206, y: 262, width: 252, height: 116, rx: 14 }, svg);
+  el('text', { class: 'etq-grupo', x: 222, y: 284 }, svg).textContent = 'ARDUINO UNO Q';
+  el('rect', { class: 'grupo docker', x: 655, y: 22, width: 420, height: 380, rx: 18 }, svg);
+  el('text', { class: 'etq-grupo', x: 672, y: 46, fill: '#7dd3fc' }, svg).textContent = '🐳 DOCKER DESKTOP · RED INTERNA tc1004b';
+
+  // Rutas
+  for (const [id, d] of Object.entries(RUTAS)) el('path', { id, d, class: 'ruta' }, svg);
+  for (const [x, y, t] of ETQ_RUTAS) el('text', { class: 'etq-ruta', x, y }, svg).textContent = t;
+
+  // Nodos
+  for (const [id, n] of Object.entries(NODOS)) {
+    const g = el('g', { class: 'nodo', id: `n-${id}`, tabindex: 0 }, svg);
+    el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 12 }, g);
+    el('text', { class: 'ico', x: n.x + 12, y: n.y + n.h / 2 + 7 }, g).textContent = n.ico;
+    el('text', { class: 'nom', x: n.x + 42, y: n.y + n.h / 2 - 2 }, g).textContent = n.nom;
+    el('text', { class: 'sub', x: n.x + 42, y: n.y + n.h / 2 + 14 }, g).textContent = n.sub;
+    el('circle', { class: 'led', cx: n.x + n.w - 11, cy: n.y + 11, r: 4 }, g);
+    const mostrar = () => { $('info-nodo').innerHTML = n.info; };
+    g.addEventListener('click', mostrar);
+    g.addEventListener('keydown', e => { if (e.key === 'Enter') mostrar(); });
+  }
+
+  // Paquete animado (punto + etiqueta)
+  const p = el('g', { class: 'paquete', id: 'paquete' }, svg);
+  el('rect', { x: 0, y: -26, rx: 7, height: 20, width: 10 }, p);
+  el('text', { x: 8, y: -12 }, p);
+  el('circle', { r: 6 }, p);
+
+  $('pasos').innerHTML = PASOS.map((p, i) => `<li id="paso-${i}"><b>${p.b}</b>${p.t}</li>`).join('');
+  $('btn-pausa').onclick = () => {
+    anim.pausa = !anim.pausa;
+    $('btn-pausa').textContent = anim.pausa ? '▶ Reanudar' : '⏸ Pausar';
+    $('btn-pausa').classList.toggle('activo', !anim.pausa);
+    if (!anim.pausa) anim.t0 = performance.now() - anim.avance * anim.dur;
+  };
+  $('btn-lento').onclick = () => {
+    anim.dur = anim.dur > 2000 ? 1150 : 2600;
+    $('btn-lento').classList.toggle('activo', anim.dur > 2000);
+  };
+  anim.t0 = performance.now();
+  requestAnimationFrame(animar);
+}
+
+function valorPaquete(clave) {
+  const d = dato(clave), s = SENSORES.find(x => x.clave === clave);
+  return d ? `${Number(d.valor).toFixed(s.dec)} ${s.unidad}`.trim() : (clave === 'esp32/temp' ? '24.5 °C' : '35.1 cm');
+}
+
+function animar(ahora) {
+  const flujo = FLUJOS[anim.origen], paso = flujo.pasos[anim.i];
+  if (!anim.pausa) anim.avance = Math.min(1, (ahora - anim.t0) / anim.dur);
+  const [nPaso, ruta, desde, hacia, etiqueta] = paso;
+  const camino = $(ruta), largo = camino.getTotalLength ? camino.getTotalLength() : 0;
+  const pt = largo ? camino.getPointAtLength(largo * (anim.avance || 0)) : { x: 0, y: 0 };
+  const paquete = $('paquete');
+  paquete.style.setProperty('--c', flujo.color);
+  paquete.setAttribute('transform', `translate(${pt.x},${pt.y})`);
+  const texto = etiqueta(valorPaquete(flujo.clave));
+  const t = paquete.querySelector('text');
+  if (t.textContent !== texto) {
+    t.textContent = texto;
+    const ancho = t.getComputedTextLength ? t.getComputedTextLength() : texto.length * 6;
+    paquete.querySelector('rect').setAttribute('width', ancho + 16);
+  }
+  document.querySelectorAll('#diagrama .ruta').forEach(r => r.classList.toggle('activa', r.id === ruta));
+  document.querySelectorAll('#diagrama .ruta.activa').forEach(r => r.style.setProperty('--c', flujo.color));
+  document.querySelectorAll('#diagrama .nodo').forEach(n => {
+    const activo = n.id === `n-${desde}` || (anim.avance > .85 && n.id === `n-${hacia}`);
+    n.classList.toggle('activo', activo); if (activo) n.style.setProperty('--c', flujo.color);
+  });
+  document.querySelectorAll('.pasos li').forEach((li, i) => li.classList.toggle('activo', i === nPaso));
+
+  if (!anim.pausa && anim.avance >= 1) {            // siguiente tramo
+    anim.i++;
+    if (anim.i >= flujo.pasos.length) {             // alterna ESP32 / UNO Q
+      anim.i = 0; anim.origen = anim.origen === 'esp32' ? 'unoq' : 'esp32';
+      $('origen-flujo').textContent = `Origen: ${anim.origen === 'esp32' ? 'ESP32' : 'Arduino UNO Q'}`;
+    }
+    anim.t0 = ahora; anim.avance = 0;
+  }
+  requestAnimationFrame(animar);
+}
+
+function diagramaVivo(id, vivo) {
+  const mapa = { esp32: ['esp', 'sensA'], unoq: ['mcu', 'mpu', 'sensB'], sql: ['sql', 'dash'], red: ['wifi', 'mqtt', 'nr', 'web'] };
+  for (const n of mapa[id] || []) { const g = $(`n-${n}`); if (g) g.classList.toggle('vivo', !!vivo); }
+}
+
+// =====================================================================
+// Inicio
+// =====================================================================
+$('ubicacion').onchange = e => { estado.ubicacion = e.target.value; cargarActual(); cargarHistorico(); };
+$('btn-demo').onclick = () => {
+  estado.demo = !estado.demo;
+  document.body.classList.toggle('demo', estado.demo);
+  $('btn-demo').classList.toggle('activo', estado.demo);
+  $('btn-demo').textContent = estado.demo ? '■ Salir del demo' : '▶ Modo demo';
+  estado.sensores = {}; estado.series = {};
+  cargarActual(); cargarHistorico();
+};
+crearTarjetas(); crearRangos(); crearGraficas(); crearDiagrama();
+cargarActual(); cargarHistorico();
+setInterval(cargarActual, 2000);
+setInterval(cargarHistorico, 15000);
+</script>
+</body>
+</html>
